@@ -28,6 +28,10 @@ export default class ListingService {
     return this._repository.create(payload)
   }
 
+  update(id: string, payload: Record<string, unknown>): AxiosPromise {
+    return this._repository.patch(id, payload)
+  }
+
   addImage(
     listingId: string,
     image: File,
