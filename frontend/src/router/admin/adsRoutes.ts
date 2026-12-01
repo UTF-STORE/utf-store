@@ -13,4 +13,9 @@ export default [
     name: 'admin.ads.create',
     component: () => import('@/views/PrivateView/CreateAdView.vue'),
   },
+  {
+    path: 'ads/:id/edit',
+    name: 'admin.ads.edit',
+    component: () => import('@/views/PrivateView/CreateAdView.vue'),
+  },
 ] as Array<RouteRecordRaw>

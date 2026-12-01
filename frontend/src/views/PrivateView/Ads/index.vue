@@ -2,6 +2,7 @@
 defineOptions({ name: 'PrivateAds' })
 
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
@@ -18,11 +19,14 @@ import Carousel from 'primevue/carousel'
 import ConfirmDialog from 'primevue/confirmdialog'
 
 import { useListingStore } from '@/stores/listing'
+import { useUserStore } from '@/stores/user'
 import type ListingInterface from '@/domain/listing/types/ListingInterface'
 
 const toast = useToast()
 const confirm = useConfirm()
 const listingStore = useListingStore()
+const userStore = useUserStore()
+const router = useRouter()
 
 const STATUS_META: Record<
   string,
@@ -144,6 +148,12 @@ function confirmDelete(listing: ListingInterface, event?: Event): void {
     acceptProps: { label: 'Excluir', severity: 'danger' },
     accept: () => deleteAd(listing),
   })
+}
+
+// A API só permite editar o próprio anúncio; por isso o botão aparece apenas para o dono.
+function editAd(listing: ListingInterface): void {
+  detailsVisible.value = false
+  router.push({ name: 'admin.ads.edit', params: { id: listing.id } })
 }
 
 async function deleteAd(listing: ListingInterface): Promise<void> {
@@ -420,6 +430,12 @@ fetchListings()
 
       <template #footer>
         <Button label="Fechar" severity="secondary" outlined @click="detailsVisible = false" />
+        <Button
+          v-if="selectedAd && selectedAd.sellerId === userStore.user?.id"
+          label="Editar"
+          icon="pi pi-pencil"
+          @click="editAd(selectedAd)"
+        />
         <Button
           v-if="selectedAd"
           label="Excluir"
