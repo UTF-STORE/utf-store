@@ -2,55 +2,22 @@
 defineOptions({ name: 'PrivateAds' })
 
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { useToast } from 'primevue/usetoast'
-import { useConfirm } from 'primevue/useconfirm'
 import DataView from 'primevue/dataview'
 import InputText from 'primevue/inputtext'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import Select from 'primevue/select'
-import Tag from 'primevue/tag'
 import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
-import Divider from 'primevue/divider'
-import Carousel from 'primevue/carousel'
-import ConfirmDialog from 'primevue/confirmdialog'
 
 import { useListingStore } from '@/stores/listing'
 import type ListingInterface from '@/domain/listing/types/ListingInterface'
 
 const toast = useToast()
-const confirm = useConfirm()
 const listingStore = useListingStore()
-
-const STATUS_META: Record<
-  string,
-  { label: string; value: string; severity: 'success' | 'secondary' }
-> = {
-  ACTIVE: { label: 'Ativo', value: 'ACTIVE', severity: 'success' },
-  INACTIVE: { label: 'Inativo', value: 'INACTIVE', severity: 'secondary' },
-}
-
-const CONDITION_META: Record<string, string> = {
-  NEW: 'Novo',
-  USED: 'Usado',
-}
-
-const TYPE_META: Record<string, string> = {
-  PRODUCT: 'Produto',
-  SERVICE: 'Serviço',
-}
-
-function statusMeta(status: string): { label: string; severity: 'success' | 'secondary' } {
-  return STATUS_META[status] ?? { label: status, severity: 'secondary' }
-}
-function conditionLabel(condition: string): string {
-  return CONDITION_META[condition] ?? condition
-}
-function typeLabel(type: string): string {
-  return TYPE_META[type] ?? type
-}
+const router = useRouter()
 
 const listings = ref<ListingInterface[]>([])
 const loading = ref(false)
@@ -93,78 +60,12 @@ function formatDate(value: string): string {
   return dateFormatter.format(new Date(value))
 }
 
-const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'long',
-  timeStyle: 'short',
-})
-function formatDateTime(value: string): string {
-  return dateTimeFormatter.format(new Date(value))
-}
-
 function coverImage(listing: ListingInterface): string | undefined {
   return listing.images[0]?.url
 }
 
-const selectedAd = ref<ListingInterface | null>(null)
-const detailsVisible = ref(false)
-const detailLoading = ref(false)
-
-const showUpdatedAt = computed(
-  () => !!selectedAd.value && selectedAd.value.updatedAt !== selectedAd.value.createdAt,
-)
-
-async function openDetails(listing: ListingInterface): Promise<void> {
-  selectedAd.value = null
-  detailsVisible.value = true
-  detailLoading.value = true
-
-  try {
-    const { listing: fresh } = await listingStore.actFindOneListing(listing.id)
-    selectedAd.value = fresh
-  } catch {
-    detailsVisible.value = false
-    toast.add({
-      severity: 'error',
-      summary: 'Erro ao carregar anúncio',
-      detail: 'Não foi possível carregar os detalhes do anúncio.',
-      life: 3000,
-    })
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-function confirmDelete(listing: ListingInterface, event?: Event): void {
-  event?.stopPropagation()
-  confirm.require({
-    header: 'Excluir anúncio',
-    message: `Tem certeza que deseja excluir "${listing.title}"? Esta ação não poderá ser desfeita.`,
-    icon: 'pi pi-exclamation-triangle',
-    rejectProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
-    acceptProps: { label: 'Excluir', severity: 'danger' },
-    accept: () => deleteAd(listing),
-  })
-}
-
-async function deleteAd(listing: ListingInterface): Promise<void> {
-  try {
-    await listingStore.actDeleteListing(listing.id)
-    listings.value = listings.value.filter((item) => item.id !== listing.id)
-    if (selectedAd.value?.id === listing.id) detailsVisible.value = false
-    toast.add({
-      severity: 'success',
-      summary: 'Anúncio excluído',
-      detail: `"${listing.title}" foi removido com sucesso.`,
-      life: 3000,
-    })
-  } catch {
-    toast.add({
-      severity: 'error',
-      summary: 'Erro ao excluir anúncio',
-      detail: 'Não foi possível excluir o anúncio.',
-      life: 3000,
-    })
-  }
+function openDetails(listing: ListingInterface): void {
+  router.push({ name: 'admin.ads.detail', params: { id: listing.id } })
 }
 
 async function fetchListings(): Promise<void> {
@@ -197,8 +98,6 @@ fetchListings()
         <Button label="Novo Anúncio" icon="pi pi-plus" severity="primary" class="rounded-xl" />
       </router-link>
     </header>
-
-    <ConfirmDialog />
 
     <div
       class="bg-white rounded-2xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100"
@@ -328,106 +227,5 @@ fetchListings()
         </template>
       </DataView>
     </div>
-
-    <Dialog v-model:visible="detailsVisible" modal dismissable-mask class="w-full max-w-4xl">
-      <template #header>
-        <span
-          v-if="selectedAd"
-          class="block max-w-[90%] truncate text-lg font-semibold text-slate-900"
-          v-tooltip.bottom="selectedAd.title"
-        >
-          {{ selectedAd.title }}
-        </span>
-        <span v-else class="text-lg font-semibold text-slate-400">Carregando...</span>
-      </template>
-
-      <div v-if="detailLoading" class="flex items-center justify-center gap-2 py-16 text-slate-500">
-        <i class="pi pi-spin pi-spinner text-2xl" />
-        <span>Carregando detalhes...</span>
-      </div>
-
-      <div v-else-if="selectedAd" class="flex flex-col gap-4">
-        <Carousel
-          v-if="selectedAd.images.length"
-          :value="selectedAd.images"
-          :num-visible="1"
-          :num-scroll="1"
-          :circular="selectedAd.images.length > 1"
-          :show-navigators="selectedAd.images.length > 1"
-        >
-          <template #item="{ data }">
-            <div class="overflow-hidden rounded-xl bg-slate-100">
-              <img :src="data.url" :alt="selectedAd.title" class="max-h-72 w-full object-contain" />
-            </div>
-          </template>
-        </Carousel>
-        <div
-          v-else
-          class="flex h-48 w-full items-center justify-center rounded-xl bg-slate-100 text-slate-300"
-        >
-          <i class="pi pi-image text-5xl" />
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <Tag
-            :value="statusMeta(selectedAd.status).label"
-            :severity="statusMeta(selectedAd.status).severity"
-          />
-          <Tag :value="selectedAd.category.name" severity="info" />
-          <Tag :value="typeLabel(selectedAd.type)" severity="secondary" />
-          <Tag :value="conditionLabel(selectedAd.condition)" severity="secondary" />
-        </div>
-
-        <p class="text-2xl font-semibold text-slate-900">{{ formatPrice(selectedAd.price) }}</p>
-
-        <p v-if="selectedAd.description" class="text-slate-600">{{ selectedAd.description }}</p>
-        <p v-else class="text-slate-400 italic">Sem descrição.</p>
-
-        <Divider />
-
-        <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt class="text-slate-500">Código</dt>
-            <dd class="font-medium text-slate-900 break-all">{{ selectedAd.id }}</dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Visualizações</dt>
-            <dd class="font-medium text-slate-900">{{ selectedAd.viewsCount }}</dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Anunciante</dt>
-            <dd class="font-medium text-slate-900">
-              {{ selectedAd.seller.name }}
-              <span class="block text-xs font-normal text-slate-500">
-                {{ selectedAd.seller.email }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Localização</dt>
-            <dd class="font-medium text-slate-900">{{ selectedAd.location ?? 'Não informada' }}</dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Publicado em</dt>
-            <dd class="font-medium text-slate-900">{{ formatDateTime(selectedAd.createdAt) }}</dd>
-          </div>
-          <div v-if="showUpdatedAt">
-            <dt class="text-slate-500">Última atualização</dt>
-            <dd class="font-medium text-slate-900">{{ formatDateTime(selectedAd.updatedAt) }}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <template #footer>
-        <Button label="Fechar" severity="secondary" outlined @click="detailsVisible = false" />
-        <Button
-          v-if="selectedAd"
-          label="Excluir"
-          icon="pi pi-trash"
-          severity="danger"
-          @click="confirmDelete(selectedAd)"
-        />
-      </template>
-    </Dialog>
   </section>
 </template>

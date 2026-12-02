@@ -71,6 +71,17 @@ export const useListingStore = defineStore('listing', {
       }
     },
 
+    async actUpdateListing(id: string, payload: Record<string, unknown>) {
+      const LISTING_SERVICE = new ListingService()
+
+      try {
+        const { data } = await LISTING_SERVICE.update(id, payload)
+        return data
+      } catch (err) {
+        throw err
+      }
+    },
+
     async actAddListingImage(
       listingId: string,
       image: File,

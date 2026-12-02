@@ -32,6 +32,10 @@ export default class ListingRepository extends BaseRepository {
     return this._httpClient.getBackClient().post(`/${this._model.name}`, payload)
   }
 
+  patch(id: string, payload: Record<string, unknown>): AxiosPromise {
+    return this._httpClient.getBackClient().patch(`/${this._model.name}/${id}`, payload)
+  }
+
   addImage(
     listingId: string,
     image: File,
