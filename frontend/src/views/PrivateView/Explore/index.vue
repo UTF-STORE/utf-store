@@ -239,7 +239,6 @@ watch(onlyMine, (value) => {
   if (!value && statusFilter.value === 'INACTIVE') statusFilter.value = DEFAULT_STATUS
 })
 
-onMounted(async () => {
 watch(
   [typeFilter, conditionFilter, statusFilter, onlyMine, selectedParentId, selectedChildId],
   () => {
@@ -248,7 +247,7 @@ watch(
   },
 )
 
-onMounted(() => {
+onMounted(async () => {
   fetchCategories()
   await fetchListings()
   await fetchRecommendations()
