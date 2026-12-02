@@ -13,9 +13,6 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import ToggleButton from 'primevue/togglebutton'
-import Dialog from 'primevue/dialog'
-import Divider from 'primevue/divider'
-import Carousel from 'primevue/carousel'
 
 import { useListingStore } from '@/stores/listing'
 import { useUserStore } from '@/stores/user'
@@ -67,11 +64,6 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', cu
 function formatPrice(listing: Pick<ListingInterface, 'price' | 'type'>): string {
   if (listing.type === 'DONATE') return 'Doação'
   return currencyFormatter.format(Number(listing.price))
-}
-
-const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' })
-function formatDate(value: string): string {
-  return dateFormatter.format(new Date(value))
 }
 
 function coverImage(listing: ListingInterface): string | undefined {
@@ -239,46 +231,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 
 // ---- Detalhes ---------------------------------------------------------------
 
-const selectedAd = ref<ListingInterface | null>(null)
-const detailsVisible = ref(false)
-const detailLoading = ref(false)
-
-async function openDetails(listing: ListingInterface): Promise<void> {
-  selectedAd.value = null
-  detailsVisible.value = true
-  detailLoading.value = true
-
-  try {
-    const { listing: fresh } = await listingStore.actFindOneListing(listing.id)
-    selectedAd.value = fresh
-  } catch {
-    detailsVisible.value = false
-    toast.add({
-      severity: 'error',
-      summary: 'Erro ao carregar anúncio',
-      detail: 'Não foi possível carregar os detalhes do anúncio.',
-      life: 3000,
-    })
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-function editListing(listing: ListingInterface): void {
-  detailsVisible.value = false
-  router.push({ name: 'client.ads.edit', params: { id: listing.id } })
-}
-
-function startChat(listing: ListingInterface): void {
-  detailsVisible.value = false
-
-  router.push({
-    name: 'client.chat.conversation',
-    params: {
-      listingId: listing.id,
-      contactId: listing.sellerId,
-    },
-  })
+function openDetails(listing: ListingInterface): void {
+  router.push({ name: 'client.listing.detail', params: { id: listing.id } })
 }
 </script>
 
@@ -514,105 +468,5 @@ function startChat(listing: ListingInterface): void {
         </template>
       </DataView>
     </div>
-
-    <Dialog v-model:visible="detailsVisible" modal dismissable-mask class="w-full max-w-4xl m-4">
-      <template #header>
-        <span
-          v-if="selectedAd"
-          class="block max-w-[90%] truncate text-lg font-semibold text-slate-900"
-        >
-          {{ selectedAd.title }}
-        </span>
-        <span v-else class="text-lg font-semibold text-slate-400">Carregando...</span>
-      </template>
-
-      <div v-if="detailLoading" class="flex items-center justify-center gap-2 py-16 text-slate-500">
-        <i class="pi pi-spin pi-spinner text-2xl" />
-        <span>Carregando detalhes...</span>
-      </div>
-
-      <div v-else-if="selectedAd" class="flex flex-col gap-4">
-        <Carousel
-          v-if="selectedAd.images.length"
-          :value="selectedAd.images"
-          :num-visible="1"
-          :num-scroll="1"
-          :circular="selectedAd.images.length > 1"
-          :show-navigators="selectedAd.images.length > 1"
-        >
-          <template #item="{ data }">
-            <div class="overflow-hidden rounded-xl bg-slate-100">
-              <img :src="data.url" :alt="selectedAd.title" class="max-h-72 w-full object-contain" />
-            </div>
-          </template>
-        </Carousel>
-        <div
-          v-else
-          class="flex h-48 w-full items-center justify-center rounded-xl bg-slate-100 text-slate-300"
-        >
-          <i class="pi pi-image text-5xl" />
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <Tag
-            :value="statusMeta(selectedAd.status).label"
-            :severity="statusMeta(selectedAd.status).severity"
-          />
-          <Tag :value="selectedAd.category.name" severity="info" />
-          <Tag :value="typeLabel(selectedAd.type)" severity="secondary" />
-          <Tag :value="conditionLabel(selectedAd.condition)" severity="secondary" />
-        </div>
-
-        <p class="text-2xl font-semibold text-slate-900">{{ formatPrice(selectedAd) }}</p>
-
-        <p v-if="selectedAd.description" class="whitespace-pre-line text-slate-600">
-          {{ selectedAd.description }}
-        </p>
-        <p v-else class="text-slate-400 italic">Sem descrição.</p>
-
-        <Divider />
-
-        <dl class="grid! grid-cols-1! gap-3 text-sm sm:grid-cols-2!">
-          <div>
-            <dt class="text-slate-500">Anunciante</dt>
-            <dd class="font-medium text-slate-900">
-              {{ selectedAd.seller.name }}
-              <span class="block text-xs font-normal text-slate-500">
-                {{ selectedAd.seller.course }} · {{ selectedAd.seller.campus }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Localização</dt>
-            <dd class="font-medium text-slate-900">{{ selectedAd.location ?? 'Não informada' }}</dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Publicado em</dt>
-            <dd class="font-medium text-slate-900">{{ formatDate(selectedAd.createdAt) }}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <template #footer>
-        <div
-          v-if="selectedAd"
-          class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"
-        >
-          <Button label="Fechar" severity="secondary" text @click="detailsVisible = false" />
-          <Button
-            v-if="selectedAd.sellerId === userStore.user?.id"
-            label="Editar anúncio"
-            icon="pi pi-pencil"
-            @click="editListing(selectedAd)"
-          />
-          <Button
-            v-if="selectedAd.sellerId !== userStore.user?.id"
-            label="Conversar com o anunciante"
-            icon="pi pi-comments"
-            @click="startChat(selectedAd)"
-          />
-        </div>
-      </template>
-    </Dialog>
   </section>
 </template>
