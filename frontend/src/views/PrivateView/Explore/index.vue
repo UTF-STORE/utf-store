@@ -12,6 +12,7 @@ import InputIcon from 'primevue/inputicon'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
+import ToggleButton from 'primevue/togglebutton'
 import Dialog from 'primevue/dialog'
 import Divider from 'primevue/divider'
 import Carousel from 'primevue/carousel'
@@ -39,7 +40,7 @@ const conditionOptions = [
   { label: 'Novo', value: 'NEW' },
   { label: 'Usado', value: 'USED' },
 ]
-const statusOptions = [
+const baseStatusOptions = [
   { label: 'Ativos', value: 'ACTIVE' },
   { label: 'Vendidos', value: 'SOLD' },
 ]
@@ -47,6 +48,7 @@ const statusOptions = [
 const STATUS_META: Record<string, { label: string; severity: 'success' | 'secondary' }> = {
   ACTIVE: { label: 'Ativo', severity: 'success' },
   SOLD: { label: 'Vendido', severity: 'secondary' },
+  INACTIVE: { label: 'Inativo', severity: 'secondary' },
 }
 const TYPE_LABEL: Record<string, string> = { SELL: 'Venda', DONATE: 'Doação' }
 const CONDITION_LABEL: Record<string, string> = { NEW: 'Novo', USED: 'Usado' }
@@ -82,6 +84,14 @@ const search = ref('')
 const typeFilter = ref<string | null>(null)
 const conditionFilter = ref<string | null>(null)
 const statusFilter = ref<string>(DEFAULT_STATUS)
+const onlyMine = ref(false)
+
+// Anúncios inativos só aparecem para o próprio dono, na visão "Meus anúncios".
+const statusOptions = computed(() =>
+  onlyMine.value
+    ? [...baseStatusOptions, { label: 'Inativos', value: 'INACTIVE' }]
+    : baseStatusOptions,
+)
 const selectedParentId = ref<string | null>(null)
 const selectedChildId = ref<string | null>(null)
 
@@ -91,6 +101,7 @@ const hasActiveFilters = computed(
     !!typeFilter.value ||
     !!conditionFilter.value ||
     statusFilter.value !== DEFAULT_STATUS ||
+    onlyMine.value ||
     !!selectedParentId.value,
 )
 
@@ -99,6 +110,7 @@ function clearFilters(): void {
   typeFilter.value = null
   conditionFilter.value = null
   statusFilter.value = DEFAULT_STATUS
+  onlyMine.value = false
   selectedParentId.value = null
   selectedChildId.value = null
 }
@@ -168,6 +180,7 @@ async function fetchListings(): Promise<void> {
       activeCategoryIds.value.map((categoryId) =>
         listingStore.actFindPublicListings({
           categoryId,
+          sellerId: onlyMine.value ? userStore.user?.id : undefined,
           type: typeFilter.value ?? undefined,
           condition: conditionFilter.value ?? undefined,
           status: statusFilter.value,
@@ -205,10 +218,17 @@ watch(search, () => {
   searchTimer = setTimeout(fetchListings, SEARCH_DEBOUNCE_MS)
 })
 
-watch([typeFilter, conditionFilter, statusFilter, selectedParentId, selectedChildId], () => {
-  clearTimeout(searchTimer)
-  fetchListings()
+watch(onlyMine, (value) => {
+  if (!value && statusFilter.value === 'INACTIVE') statusFilter.value = DEFAULT_STATUS
 })
+
+watch(
+  [typeFilter, conditionFilter, statusFilter, onlyMine, selectedParentId, selectedChildId],
+  () => {
+    clearTimeout(searchTimer)
+    fetchListings()
+  },
+)
 
 onMounted(() => {
   fetchCategories()
@@ -244,6 +264,11 @@ async function openDetails(listing: ListingInterface): Promise<void> {
   }
 }
 
+function editListing(listing: ListingInterface): void {
+  detailsVisible.value = false
+  router.push({ name: 'client.ads.edit', params: { id: listing.id } })
+}
+
 function startChat(listing: ListingInterface): void {
   detailsVisible.value = false
 
@@ -262,24 +287,48 @@ function startChat(listing: ListingInterface): void {
     <header
       class="bg-white rounded-2xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100"
     >
-      <h1 class="text-xl font-bold text-slate-900 tracking-tight">Explorar anúncios</h1>
-      <p class="text-sm text-slate-500 mt-0.5">
-        Encontre itens e doações publicados por outros estudantes.
-      </p>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">Explorar anúncios</h1>
+          <p class="text-sm text-slate-500 mt-0.5">
+            Encontre itens e doações publicados por outros estudantes.
+          </p>
+        </div>
+        <Button
+          v-if="userStore.user"
+          label="Novo anúncio"
+          icon="pi pi-plus"
+          class="shrink-0"
+          @click="router.push({ name: 'client.ads.create' })"
+        />
+      </div>
     </header>
 
     <div
       class="bg-white rounded-2xl p-4 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100 space-y-4"
     >
-      <IconField class="w-full">
-        <InputIcon class="pi pi-search text-slate-400" />
-        <InputText
-          v-model="search"
-          placeholder="Busque por título ou descrição"
-          aria-label="Buscar anúncios"
-          class="w-full rounded-xl bg-slate-50 border-none px-10 py-3 text-slate-700 focus:ring-2 focus:ring-slate-200"
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <IconField class="w-full">
+          <InputIcon class="pi pi-search text-slate-400" />
+          <InputText
+            v-model="search"
+            placeholder="Busque por título ou descrição"
+            aria-label="Buscar anúncios"
+            class="w-full rounded-xl bg-slate-50 border-none px-10 py-3 text-slate-700 focus:ring-2 focus:ring-slate-200"
+          />
+        </IconField>
+
+        <ToggleButton
+          v-if="userStore.user"
+          v-model="onlyMine"
+          on-label="Meus anúncios"
+          off-label="Meus anúncios"
+          on-icon="pi pi-user"
+          off-icon="pi pi-user"
+          aria-label="Mostrar somente os meus anúncios"
+          class="h-12 shrink-0 rounded-xl"
         />
-      </IconField>
+      </div>
 
       <nav aria-label="Categorias" class="space-y-2">
         <div class="flex gap-2 overflow-x-auto pb-1">
@@ -550,6 +599,12 @@ function startChat(listing: ListingInterface): void {
           class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"
         >
           <Button label="Fechar" severity="secondary" text @click="detailsVisible = false" />
+          <Button
+            v-if="selectedAd.sellerId === userStore.user?.id"
+            label="Editar anúncio"
+            icon="pi pi-pencil"
+            @click="editListing(selectedAd)"
+          />
           <Button
             v-if="selectedAd.sellerId !== userStore.user?.id"
             label="Conversar com o anunciante"

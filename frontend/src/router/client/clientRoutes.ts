@@ -11,6 +11,18 @@ export default [
     meta: { role: 'client' },
   },
   {
+    path: 'ads/create',
+    name: 'client.ads.create',
+    component: () => import('@/views/PrivateView/CreateAdView.vue'),
+    meta: { role: 'client' },
+  },
+  {
+    path: 'ads/:id/edit',
+    name: 'client.ads.edit',
+    component: () => import('@/views/PrivateView/CreateAdView.vue'),
+    meta: { role: 'client' },
+  },
+  {
     path: 'favorites',
     name: 'client.favorites',
     component: ClientPlaceholder,
