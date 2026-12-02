@@ -27,6 +27,17 @@ export const useListingStore = defineStore('listing', {
       }
     },
 
+    async actFindRecommendations() {
+      const LISTING_SERVICE = new ListingService()
+
+      try {
+        const { data } = await LISTING_SERVICE.findRecommendations()
+        return data
+      } catch (err) {
+        throw err
+      }
+    },
+
     async actFindOneListing(id: string) {
       const LISTING_SERVICE = new ListingService()
 
@@ -54,6 +65,17 @@ export const useListingStore = defineStore('listing', {
 
       try {
         const { data } = await LISTING_SERVICE.create(payload)
+        return data
+      } catch (err) {
+        throw err
+      }
+    },
+
+    async actUpdateListing(id: string, payload: Record<string, unknown>) {
+      const LISTING_SERVICE = new ListingService()
+
+      try {
+        const { data } = await LISTING_SERVICE.update(id, payload)
         return data
       } catch (err) {
         throw err

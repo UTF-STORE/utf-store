@@ -16,6 +16,10 @@ export default class ListingRepository extends BaseRepository {
     return this._httpClient.getBackClient().get(`/${this._model.name}`, { params })
   }
 
+  findRecommendations(): AxiosPromise<ListingFindAllResInterface> {
+    return this._httpClient.getBackClient().get('/recommendations/listings')
+  }
+
   findOne(id: string): AxiosPromise<ListingFindOneResInterface> {
     return this._httpClient.getBackClient().get(`/${this._model.name}/${id}`)
   }
@@ -26,6 +30,10 @@ export default class ListingRepository extends BaseRepository {
 
   create(payload: Record<string, unknown>): AxiosPromise {
     return this._httpClient.getBackClient().post(`/${this._model.name}`, payload)
+  }
+
+  patch(id: string, payload: Record<string, unknown>): AxiosPromise {
+    return this._httpClient.getBackClient().patch(`/${this._model.name}/${id}`, payload)
   }
 
   addImage(

@@ -16,6 +16,10 @@ export default class ListingService {
     return this._repository.findPublic(params)
   }
 
+  findRecommendations(): AxiosPromise<ListingFindAllResInterface> {
+    return this._repository.findRecommendations()
+  }
+
   findOne(id: string): AxiosPromise<ListingFindOneResInterface> {
     return this._repository.findOne(id)
   }
@@ -26,6 +30,10 @@ export default class ListingService {
 
   create(payload: Record<string, unknown>): AxiosPromise {
     return this._repository.create(payload)
+  }
+
+  update(id: string, payload: Record<string, unknown>): AxiosPromise {
+    return this._repository.patch(id, payload)
   }
 
   addImage(

@@ -12,9 +12,7 @@ import InputIcon from 'primevue/inputicon'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
-import Divider from 'primevue/divider'
-import Carousel from 'primevue/carousel'
+import ToggleButton from 'primevue/togglebutton'
 
 import { useListingStore } from '@/stores/listing'
 import { useUserStore } from '@/stores/user'
@@ -39,7 +37,7 @@ const conditionOptions = [
   { label: 'Novo', value: 'NEW' },
   { label: 'Usado', value: 'USED' },
 ]
-const statusOptions = [
+const baseStatusOptions = [
   { label: 'Ativos', value: 'ACTIVE' },
   { label: 'Vendidos', value: 'SOLD' },
 ]
@@ -47,6 +45,7 @@ const statusOptions = [
 const STATUS_META: Record<string, { label: string; severity: 'success' | 'secondary' }> = {
   ACTIVE: { label: 'Ativo', severity: 'success' },
   SOLD: { label: 'Vendido', severity: 'secondary' },
+  INACTIVE: { label: 'Inativo', severity: 'secondary' },
 }
 const TYPE_LABEL: Record<string, string> = { SELL: 'Venda', DONATE: 'Doação' }
 const CONDITION_LABEL: Record<string, string> = { NEW: 'Novo', USED: 'Usado' }
@@ -67,11 +66,6 @@ function formatPrice(listing: Pick<ListingInterface, 'price' | 'type'>): string 
   return currencyFormatter.format(Number(listing.price))
 }
 
-const dateFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' })
-function formatDate(value: string): string {
-  return dateFormatter.format(new Date(value))
-}
-
 function coverImage(listing: ListingInterface): string | undefined {
   return listing.images[0]?.url
 }
@@ -82,6 +76,14 @@ const search = ref('')
 const typeFilter = ref<string | null>(null)
 const conditionFilter = ref<string | null>(null)
 const statusFilter = ref<string>(DEFAULT_STATUS)
+const onlyMine = ref(false)
+
+// Anúncios inativos só aparecem para o próprio dono, na visão "Meus anúncios".
+const statusOptions = computed(() =>
+  onlyMine.value
+    ? [...baseStatusOptions, { label: 'Inativos', value: 'INACTIVE' }]
+    : baseStatusOptions,
+)
 const selectedParentId = ref<string | null>(null)
 const selectedChildId = ref<string | null>(null)
 
@@ -91,6 +93,7 @@ const hasActiveFilters = computed(
     !!typeFilter.value ||
     !!conditionFilter.value ||
     statusFilter.value !== DEFAULT_STATUS ||
+    onlyMine.value ||
     !!selectedParentId.value,
 )
 
@@ -99,6 +102,7 @@ function clearFilters(): void {
   typeFilter.value = null
   conditionFilter.value = null
   statusFilter.value = DEFAULT_STATUS
+  onlyMine.value = false
   selectedParentId.value = null
   selectedChildId.value = null
 }
@@ -155,6 +159,9 @@ async function fetchCategories(): Promise<void> {
 const listings = ref<ListingInterface[]>([])
 const loading = ref(false)
 const first = ref(0)
+const recommendedListings = ref<ListingInterface[]>([])
+const recommendationsLoading = ref(false)
+const recommendationsFallback = ref(false)
 
 let lastRequestId = 0
 
@@ -168,6 +175,7 @@ async function fetchListings(): Promise<void> {
       activeCategoryIds.value.map((categoryId) =>
         listingStore.actFindPublicListings({
           categoryId,
+          sellerId: onlyMine.value ? userStore.user?.id : undefined,
           type: typeFilter.value ?? undefined,
           condition: conditionFilter.value ?? undefined,
           status: statusFilter.value,
@@ -198,6 +206,28 @@ async function fetchListings(): Promise<void> {
   }
 }
 
+async function fetchRecommendations(): Promise<void> {
+  recommendationsLoading.value = true
+  recommendationsFallback.value = false
+
+  try {
+    const { listings: recommendations, usedFallback } = await listingStore.actFindRecommendations()
+
+    if (recommendations.length > 0) {
+      recommendedListings.value = recommendations.slice(0, 4)
+      recommendationsFallback.value = usedFallback ?? false
+      return
+    }
+  } catch {
+    recommendationsFallback.value = true
+  }
+
+  recommendationsFallback.value = true
+  recommendedListings.value = [...listings.value]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 4)
+}
+
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(search, () => {
@@ -205,55 +235,31 @@ watch(search, () => {
   searchTimer = setTimeout(fetchListings, SEARCH_DEBOUNCE_MS)
 })
 
-watch([typeFilter, conditionFilter, statusFilter, selectedParentId, selectedChildId], () => {
-  clearTimeout(searchTimer)
-  fetchListings()
+watch(onlyMine, (value) => {
+  if (!value && statusFilter.value === 'INACTIVE') statusFilter.value = DEFAULT_STATUS
 })
 
-onMounted(() => {
+watch(
+  [typeFilter, conditionFilter, statusFilter, onlyMine, selectedParentId, selectedChildId],
+  () => {
+    clearTimeout(searchTimer)
+    fetchListings()
+  },
+)
+
+onMounted(async () => {
   fetchCategories()
-  fetchListings()
+  await fetchListings()
+  await fetchRecommendations()
+  recommendationsLoading.value = false
 })
 
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
 // ---- Detalhes ---------------------------------------------------------------
 
-const selectedAd = ref<ListingInterface | null>(null)
-const detailsVisible = ref(false)
-const detailLoading = ref(false)
-
-async function openDetails(listing: ListingInterface): Promise<void> {
-  selectedAd.value = null
-  detailsVisible.value = true
-  detailLoading.value = true
-
-  try {
-    const { listing: fresh } = await listingStore.actFindOneListing(listing.id)
-    selectedAd.value = fresh
-  } catch {
-    detailsVisible.value = false
-    toast.add({
-      severity: 'error',
-      summary: 'Erro ao carregar anúncio',
-      detail: 'Não foi possível carregar os detalhes do anúncio.',
-      life: 3000,
-    })
-  } finally {
-    detailLoading.value = false
-  }
-}
-
-function startChat(listing: ListingInterface): void {
-  detailsVisible.value = false
-
-  router.push({
-    name: 'client.chat.conversation',
-    params: {
-      listingId: listing.id,
-      contactId: listing.sellerId,
-    },
-  })
+function openDetails(listing: ListingInterface): void {
+  router.push({ name: 'client.listing.detail', params: { id: listing.id } })
 }
 </script>
 
@@ -262,24 +268,48 @@ function startChat(listing: ListingInterface): void {
     <header
       class="bg-white rounded-2xl p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100"
     >
-      <h1 class="text-xl font-bold text-slate-900 tracking-tight">Explorar anúncios</h1>
-      <p class="text-sm text-slate-500 mt-0.5">
-        Encontre itens e doações publicados por outros estudantes.
-      </p>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">Explorar anúncios</h1>
+          <p class="text-sm text-slate-500 mt-0.5">
+            Encontre itens e doações publicados por outros estudantes.
+          </p>
+        </div>
+        <Button
+          v-if="userStore.user"
+          label="Novo anúncio"
+          icon="pi pi-plus"
+          class="shrink-0"
+          @click="router.push({ name: 'client.ads.create' })"
+        />
+      </div>
     </header>
 
     <div
       class="bg-white rounded-2xl p-4 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100 space-y-4"
     >
-      <IconField class="w-full">
-        <InputIcon class="pi pi-search text-slate-400" />
-        <InputText
-          v-model="search"
-          placeholder="Busque por título ou descrição"
-          aria-label="Buscar anúncios"
-          class="w-full rounded-xl bg-slate-50 border-none px-10 py-3 text-slate-700 focus:ring-2 focus:ring-slate-200"
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <IconField class="w-full">
+          <InputIcon class="pi pi-search text-slate-400" />
+          <InputText
+            v-model="search"
+            placeholder="Busque por título ou descrição"
+            aria-label="Buscar anúncios"
+            class="w-full rounded-xl bg-slate-50 border-none px-10 py-3 text-slate-700 focus:ring-2 focus:ring-slate-200"
+          />
+        </IconField>
+
+        <ToggleButton
+          v-if="userStore.user"
+          v-model="onlyMine"
+          on-label="Meus anúncios"
+          off-label="Meus anúncios"
+          on-icon="pi pi-user"
+          off-icon="pi pi-user"
+          aria-label="Mostrar somente os meus anúncios"
+          class="h-12 shrink-0 rounded-xl"
         />
-      </IconField>
+      </div>
 
       <nav aria-label="Categorias" class="space-y-2">
         <div class="flex gap-2 overflow-x-auto pb-1">
@@ -373,6 +403,88 @@ function startChat(listing: ListingInterface): void {
       </div>
     </div>
 
+    <section
+      aria-labelledby="recommendations-title"
+      class="bg-white rounded-2xl p-4 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100"
+    >
+      <div class="mb-5">
+        <h2 id="recommendations-title" class="text-lg font-bold text-slate-900">
+          Recomendados para você
+        </h2>
+        <p class="mt-0.5 text-sm text-slate-500">
+          {{
+            recommendationsFallback
+              ? 'Exibindo os anúncios mais recentes.'
+              : 'Sugestões selecionadas de acordo com o seu perfil.'
+          }}
+        </p>
+      </div>
+
+      <div
+        v-if="recommendationsLoading"
+        class="flex items-center justify-center gap-2 py-12 text-slate-500"
+      >
+        <i class="pi pi-spin pi-spinner text-2xl" />
+        <span>Carregando recomendações...</span>
+      </div>
+
+      <div v-else-if="recommendedListings.length === 0" class="py-12 text-center text-slate-500">
+        Nenhum anúncio disponível para recomendação.
+      </div>
+
+      <div v-else class="grid! grid-cols-1! gap-6 sm:grid-cols-2! lg:grid-cols-4!">
+        <article
+          v-for="ad in recommendedListings"
+          :key="ad.id"
+          role="button"
+          tabindex="0"
+          class="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white transition hover:shadow-md"
+          @click="openDetails(ad)"
+          @keydown.enter="openDetails(ad)"
+          @keydown.space.prevent="openDetails(ad)"
+        >
+          <div class="relative h-48 overflow-hidden bg-slate-50 p-4">
+            <img
+              v-if="coverImage(ad)"
+              :src="coverImage(ad)"
+              :alt="ad.title"
+              loading="lazy"
+              class="h-full w-full object-cover rounded-xl transition duration-300 group-hover:scale-105"
+            />
+            <div v-else class="flex h-full w-full items-center justify-center text-slate-300">
+              <i class="pi pi-image text-3xl" />
+            </div>
+          </div>
+
+          <div class="flex flex-1 flex-col p-5">
+            <h3 class="font-bold text-slate-900 text-lg tracking-tight line-clamp-1">
+              {{ ad.title }}
+            </h3>
+            <p class="mt-1 font-semibold text-slate-700">{{ formatPrice(ad) }}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <Tag :value="typeLabel(ad.type)" severity="secondary" />
+              <Tag :value="conditionLabel(ad.condition)" severity="secondary" />
+            </div>
+            <p v-if="ad.location" class="mt-3 line-clamp-1 text-xs font-medium text-slate-500">
+              <i class="pi pi-map-marker mr-1 text-[10px]" />{{ ad.location }}
+            </p>
+            <div class="mt-auto pt-4">
+              <div class="border-t border-slate-100 pt-4 flex items-center justify-between">
+                <span class="line-clamp-1 text-xs font-bold text-slate-700">
+                  {{ ad.seller.name }}
+                </span>
+                <span
+                  class="ml-2 line-clamp-1 shrink-0 text-[10px] uppercase font-bold text-slate-400"
+                >
+                  {{ ad.category.name }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <div
       class="bg-white rounded-2xl p-4 sm:p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] border border-slate-100"
     >
@@ -465,99 +577,5 @@ function startChat(listing: ListingInterface): void {
         </template>
       </DataView>
     </div>
-
-    <Dialog v-model:visible="detailsVisible" modal dismissable-mask class="w-full max-w-4xl m-4">
-      <template #header>
-        <span
-          v-if="selectedAd"
-          class="block max-w-[90%] truncate text-lg font-semibold text-slate-900"
-        >
-          {{ selectedAd.title }}
-        </span>
-        <span v-else class="text-lg font-semibold text-slate-400">Carregando...</span>
-      </template>
-
-      <div v-if="detailLoading" class="flex items-center justify-center gap-2 py-16 text-slate-500">
-        <i class="pi pi-spin pi-spinner text-2xl" />
-        <span>Carregando detalhes...</span>
-      </div>
-
-      <div v-else-if="selectedAd" class="flex flex-col gap-4">
-        <Carousel
-          v-if="selectedAd.images.length"
-          :value="selectedAd.images"
-          :num-visible="1"
-          :num-scroll="1"
-          :circular="selectedAd.images.length > 1"
-          :show-navigators="selectedAd.images.length > 1"
-        >
-          <template #item="{ data }">
-            <div class="overflow-hidden rounded-xl bg-slate-100">
-              <img :src="data.url" :alt="selectedAd.title" class="max-h-72 w-full object-contain" />
-            </div>
-          </template>
-        </Carousel>
-        <div
-          v-else
-          class="flex h-48 w-full items-center justify-center rounded-xl bg-slate-100 text-slate-300"
-        >
-          <i class="pi pi-image text-5xl" />
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <Tag
-            :value="statusMeta(selectedAd.status).label"
-            :severity="statusMeta(selectedAd.status).severity"
-          />
-          <Tag :value="selectedAd.category.name" severity="info" />
-          <Tag :value="typeLabel(selectedAd.type)" severity="secondary" />
-          <Tag :value="conditionLabel(selectedAd.condition)" severity="secondary" />
-        </div>
-
-        <p class="text-2xl font-semibold text-slate-900">{{ formatPrice(selectedAd) }}</p>
-
-        <p v-if="selectedAd.description" class="whitespace-pre-line text-slate-600">
-          {{ selectedAd.description }}
-        </p>
-        <p v-else class="text-slate-400 italic">Sem descrição.</p>
-
-        <Divider />
-
-        <dl class="grid! grid-cols-1! gap-3 text-sm sm:grid-cols-2!">
-          <div>
-            <dt class="text-slate-500">Anunciante</dt>
-            <dd class="font-medium text-slate-900">
-              {{ selectedAd.seller.name }}
-              <span class="block text-xs font-normal text-slate-500">
-                {{ selectedAd.seller.course }} · {{ selectedAd.seller.campus }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Localização</dt>
-            <dd class="font-medium text-slate-900">{{ selectedAd.location ?? 'Não informada' }}</dd>
-          </div>
-          <div>
-            <dt class="text-slate-500">Publicado em</dt>
-            <dd class="font-medium text-slate-900">{{ formatDate(selectedAd.createdAt) }}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <template #footer>
-        <div
-          v-if="selectedAd"
-          class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"
-        >
-          <Button label="Fechar" severity="secondary" text @click="detailsVisible = false" />
-          <Button
-            v-if="selectedAd.sellerId !== userStore.user?.id"
-            label="Conversar com o anunciante"
-            icon="pi pi-comments"
-            @click="startChat(selectedAd)"
-          />
-        </div>
-      </template>
-    </Dialog>
   </section>
 </template>
