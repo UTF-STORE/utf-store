@@ -32,7 +32,7 @@ export class ChatRepository {
   findListingById(listingId: string) {
     return this.prismaService.listing.findUnique({
       where: { id: listingId },
-      select: { id: true },
+      select: { id: true, sellerId: true },
     });
   }
 }
