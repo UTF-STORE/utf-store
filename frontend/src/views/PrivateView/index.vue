@@ -24,6 +24,11 @@ const adminNavigation = [
     icon: 'pi pi-bell',
     to: '/admin/ads',
   },
+  {
+    label: 'Mensagens',
+    icon: 'pi pi-comments',
+    to: '/admin/chat',
+  },
 ]
 
 const clientNavigation = [

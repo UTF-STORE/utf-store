@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineOptions({ name: 'ClientChat' })
+defineOptions({ name: 'ChatView' })
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -25,6 +25,11 @@ const chatStore = useChatStore()
 const listingStore = useListingStore()
 const userStore = useUserStore()
 
+const isAdmin = computed(() => userStore.user?.role === 'admin')
+const conversationRouteName = computed(() =>
+  isAdmin.value ? 'admin.chat.conversation' : 'client.chat.conversation',
+)
+const chatRouteName = computed(() => (isAdmin.value ? 'admin.chat' : 'client.chat'))
 const listingId = computed(() => (route.params.listingId as string | undefined) ?? null)
 const contactId = computed(() => (route.params.contactId as string | undefined) ?? null)
 const hasActiveConversation = computed(() => !!listingId.value && !!contactId.value)
@@ -128,13 +133,21 @@ async function ensureConversationContext(listing: string, contact: string): Prom
   try {
     const { listing: data } = await listingStore.actFindOneListing(listing)
 
-    fallbackContact.value = {
-      id: data.seller.id,
-      name: data.seller.name,
-      email: data.seller.email,
-      avatarUrl: data.seller.avatarUrl,
-      isVerified: data.seller.isVerified,
-    }
+    fallbackContact.value = isAdmin.value
+      ? {
+          id: contact,
+          name: 'Estudante',
+          email: '',
+          avatarUrl: null,
+          isVerified: false,
+        }
+      : {
+          id: data.seller.id,
+          name: data.seller.name,
+          email: data.seller.email,
+          avatarUrl: data.seller.avatarUrl,
+          isVerified: data.seller.isVerified,
+        }
     fallbackListing.value = {
       id: data.id,
       title: data.title,
@@ -187,7 +200,7 @@ async function syncActiveConversation(): Promise<void> {
 
 function openConversation(conversation: ChatConversationInterface): void {
   router.push({
-    name: 'client.chat.conversation',
+    name: conversationRouteName.value,
     params: {
       listingId: conversation.listing.id,
       contactId: conversation.contact.id,
@@ -196,7 +209,7 @@ function openConversation(conversation: ChatConversationInterface): void {
 }
 
 function backToList(): void {
-  router.push({ name: 'client.chat' })
+  router.push({ name: chatRouteName.value })
 }
 
 function handleSend(): void {
@@ -257,7 +270,11 @@ onBeforeUnmount(() => {
         <header class="border-b border-slate-100 p-5">
           <h1 class="text-xl font-bold tracking-tight text-slate-900">Mensagens</h1>
           <p class="mt-0.5 text-sm text-slate-500">
-            Conversas vinculadas aos seus anúncios e interesses.
+            {{
+              isAdmin
+                ? 'Converse com estudantes interessados nos seus anúncios.'
+                : 'Conversas vinculadas aos seus anúncios e interesses.'
+            }}
           </p>
 
           <div class="mt-3 flex items-center gap-2 text-xs text-slate-500">
@@ -285,10 +302,15 @@ onBeforeUnmount(() => {
           <div>
             <p class="font-semibold text-slate-700">Nenhuma conversa ainda</p>
             <p class="mt-1 text-sm text-slate-500">
-              Interesse-se por um anúncio para iniciar uma conversa com o anunciante.
+              {{
+                isAdmin
+                  ? 'Quando um estudante enviar uma mensagem sobre seus anúncios, a conversa aparecerá aqui.'
+                  : 'Interesse-se por um anúncio para iniciar uma conversa com o anunciante.'
+              }}
             </p>
           </div>
           <Button
+            v-if="!isAdmin"
             label="Explorar anúncios"
             icon="pi pi-search"
             outlined
