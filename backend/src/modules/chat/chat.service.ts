@@ -51,7 +51,11 @@ export class ChatService {
     }
 
     await this.ensureUserExists(sendMessageDto.receiverId);
-    await this.ensureListingExists(sendMessageDto.listingId);
+    await this.ensureListingParticipants(
+      senderId,
+      sendMessageDto.receiverId,
+      sendMessageDto.listingId,
+    );
 
     const message = await this.chatRepo.create({
       data: {
@@ -145,9 +149,19 @@ export class ChatService {
     if (!user) throw new NotFoundException("Receiver not found");
   }
 
-  private async ensureListingExists(listingId: string) {
+  private async ensureListingParticipants(
+    senderId: string,
+    receiverId: string,
+    listingId: string,
+  ) {
     const listing = await this.chatRepo.findListingById(listingId);
 
     if (!listing) throw new NotFoundException("Listing not found");
+
+    if (senderId !== listing.sellerId && receiverId !== listing.sellerId) {
+      throw new ForbiddenException(
+        "A conversation must include the listing owner",
+      );
+    }
   }
 }
