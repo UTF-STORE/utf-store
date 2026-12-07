@@ -6,6 +6,7 @@ import { useUserStore } from '@/stores/user'
 import authRoutes from '@/router/public/authRoutes'
 import userRoutes from '@/router/admin/userRoutes'
 import adsRoutes from '@/router/admin/adsRoutes'
+import adminChatRoutes from '@/router/admin/chatRoutes'
 import clientRoutes from '@/router/client/clientRoutes'
 import listingRoutes from '@/router/client/listingRoutes'
 import chatRoutes from '@/router/client/chatRoutes'
@@ -75,7 +76,7 @@ const router = createRouter({
       component: PrivateView,
       redirect: '/admin/users',
       meta: { role: 'admin' },
-      children: [...userRoutes, ...adsRoutes],
+      children: [...userRoutes, ...adsRoutes, ...adminChatRoutes],
     },
 
     {
